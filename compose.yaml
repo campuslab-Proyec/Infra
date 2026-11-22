@@ -310,6 +310,21 @@ services:
     networks:
       - campuslab-net
 
+  ms-campuslab-admin:
+    build: ../ms-campuslab-admin
+    container_name: ms-campuslab-admin
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka-1:29092,kafka-2:29092,kafka-3:29092
+      SPRING_RABBITMQ_HOST: rabbitmq-1
+      RABBITMQ_MANAGEMENT_URL: http://rabbitmq-1:15672
+    ports:
+      - "8086:8086"
+    depends_on:
+      - kafka-1
+      - rabbitmq-1
+    networks:
+      - campuslab-net
+
 volumes:
   mysql-data:
   zk1-data:
