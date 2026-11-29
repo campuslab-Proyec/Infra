@@ -367,6 +367,7 @@ services:
         condition: service_started
     networks: [campuslab-net]
 
+<<<<<<< HEAD
   frontend-campuslab:
     build: ${FRONTEND_DIR:-../frontend-campuslab}   # carpeta del frontend; en EC2 se puede cambiar con FRONTEND_DIR en .env
     container_name: frontend-campuslab
@@ -375,6 +376,11 @@ services:
       # URL del API Gateway de AWS (p. ej. https://abc123.execute-api.us-east-1.amazonaws.com).
       # Vacía = el frontend llama al BFF por su mismo origen. Se define en Infra/.env (no versionado).
       API_BASE_URL: ${API_BASE_URL:-}
+=======
+  ngfrontend-campuslab:
+    build: ../frontend-campuslab
+    container_name: ngfrontend-campuslab
+>>>>>>> f3dad0351aa7da4be74e83777d5fe5816442b460
     ports:
       - "80:80"                      # ngrok apunta aquí
     depends_on:
