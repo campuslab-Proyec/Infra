@@ -298,9 +298,10 @@ services:
     networks:
       - campuslab-net
 
-  ngfrontend-campuslab:
+
+  frontend-campuslab:
     build: ../frontend-campuslab
-    container_name: ngfrontend-campuslab
+    container_name: frontend-campuslab
     ports:
       - "80:80"
     depends_on:
