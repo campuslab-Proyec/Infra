@@ -1,0 +1,19 @@
+# EC2 3 - FRONTEND: nginx + Angular. /api/ se reenvia al BFF de la EC2 de backend (BACKEND_IP:8080).
+# Uso: cp .env.frontend.example .env  (editar)  &&  docker compose -f compose.frontend.yaml up -d --build
+services:
+  frontend-campuslab:
+    build: ${FRONTEND_DIR:-../frontend-campuslab}
+    container_name: frontend-campuslab
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: ${API_BASE_URL:-}
+      BFF_UPSTREAM: ${BACKEND_IP:?define BACKEND_IP en .env (IP privada de la EC2 de backend)}:8080
+    ports:
+    - 80:80
+    networks:
+    - campuslab-net
+    volumes:
+    - ./frontend/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+networks:
+  campuslab-net:
+    driver: bridge

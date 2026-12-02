@@ -1,5 +1,10 @@
 # Notas de despliegue de CampusLab
 
+> **Actualización: despliegue en 3 instancias EC2.** El sistema ahora se reparte en mensajería (Kafka + RabbitMQ), backend + BD y frontend, cada una con su Elastic IP. Los pasos y las IPs están en el `README.md` (sección "Despliegue en 3 instancias EC2"). Cambios que afectan a este documento:
+> - Las IPs públicas ya no cambian al reiniciar el laboratorio (Elastic IP).
+> - **ngrok corre ahora en la instancia del frontend** (puerto 80), no en la de backend. Desactivarlo en la de backend con `sudo systemctl disable --now ngrok`.
+> - Los comandos con `compose.yaml` de este documento aplican solo si se despliega todo en una sola máquina.
+
 Guía para levantar, actualizar y diagnosticar CampusLab en la EC2. Para la configuración de Azure ver [GUIA-AZURE-TENANT.md](GUIA-AZURE-TENANT.md), para asignar roles ver [TUTORIAL-ROLES.md](TUTORIAL-ROLES.md) y para el API Gateway de AWS ver [GUIA-API-GATEWAY.md](GUIA-API-GATEWAY.md).
 
 ## Arquitectura

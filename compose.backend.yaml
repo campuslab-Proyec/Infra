@@ -1,0 +1,146 @@
+# EC2 2 - BACKEND + BASE DE DATOS: MySQL, bookings, catalog, notify, report, audit, admin y BFF.
+# Uso: cp .env.backend.example .env  (editar)  &&  docker compose -f compose.backend.yaml up -d --build
+# El BFF queda publicado en el puerto 8080 (lo consume la EC2 del frontend y/o el API Gateway).
+services:
+  mysql-db:
+    image: mysql:8.0
+    container_name: mysql-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: pass
+    volumes:
+    - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+      - CMD
+      - mysqladmin
+      - ping
+      - -h
+      - localhost
+      - -uroot
+      - -ppass
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    networks:
+    - campuslab-net
+  ms-campuslab-bookings:
+    build: ../ms-campuslab-bookings
+    container_name: ms-campuslab-bookings
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9092,${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9093,${MENSAJERIA_IP:?define
+        MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9094
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/bookings_db?createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: pass
+      SPRING_RABBITMQ_ADDRESSES: ${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:5672,${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:5673
+      AUDIT_SERVICE_URL: http://ms-campuslab-audit:8085
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+    networks:
+    - campuslab-net
+  ms-campuslab-catalog:
+    build: ../ms-campuslab-catalog
+    container_name: ms-campuslab-catalog
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9092,${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9093,${MENSAJERIA_IP:?define
+        MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9094
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/catalog_db?createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: pass
+      SPRING_RABBITMQ_ADDRESSES: ${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:5672,${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:5673
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+    networks:
+    - campuslab-net
+  ms-campuslab-notify:
+    build: ../ms-campuslab-notify
+    container_name: ms-campuslab-notify
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_RABBITMQ_ADDRESSES: ${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:5672,${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:5673
+      CAMPUSLAB_RABBITMQ_MANAGEMENT_URL: http://${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:15672
+    networks:
+    - campuslab-net
+  ms-campuslab-report:
+    build: ../ms-campuslab-report
+    container_name: ms-campuslab-report
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9092,${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9093,${MENSAJERIA_IP:?define
+        MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9094
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/bookings_db
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: pass
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      ms-campuslab-bookings:
+        condition: service_started
+    networks:
+    - campuslab-net
+  ms-campuslab-audit:
+    build: ../ms-campuslab-audit
+    container_name: ms-campuslab-audit
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9092,${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9093,${MENSAJERIA_IP:?define
+        MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9094
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/audit_db?createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: pass
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+    networks:
+    - campuslab-net
+  ms-campuslab-admin:
+    build: ../ms-campuslab-admin
+    container_name: ms-campuslab-admin
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9092,${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9093,${MENSAJERIA_IP:?define
+        MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:9094
+      SPRING_RABBITMQ_ADDRESSES: ${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:5672,${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:5673
+      RABBITMQ_MANAGEMENT_URL: http://${MENSAJERIA_IP:?define MENSAJERIA_IP en .env (IP privada de la EC2 de mensajeria)}:15672
+    ports:
+    - 127.0.0.1:8086:8086
+    networks:
+    - campuslab-net
+  ms-campuslab-bff:
+    build: ../ms-campuslab-bff
+    container_name: ms-campuslab-bff
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      CAMPUSLAB_SECURITY_DOCENTE_DOMAINS: duocuc.cl
+    depends_on:
+      ms-campuslab-bookings:
+        condition: service_started
+      ms-campuslab-catalog:
+        condition: service_started
+      ms-campuslab-report:
+        condition: service_started
+      ms-campuslab-audit:
+        condition: service_started
+      ms-campuslab-notify:
+        condition: service_started
+    networks:
+    - campuslab-net
+    ports:
+    - 8080:8080
+volumes:
+  mysql-data: {}
+networks:
+  campuslab-net:
+    driver: bridge
