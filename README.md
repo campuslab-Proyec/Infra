@@ -28,6 +28,10 @@ Hechos (releíbles)       ──>  Kafka, clúster de 3 brokers    (report y aud
 | Archivo / carpeta | Para qué sirve |
 |---|---|
 | `compose.yaml` | Levanta todo el sistema en una sola máquina |
+| `compose.app.yaml` | EC2 de la app: frontend, BFF, microservicios y MySQL |
+| `compose.kafka.yaml` | EC2 de Kafka: ZooKeeper x3, brokers x3 y Kafka UI |
+| `compose.rabbit.yaml` | EC2 de RabbitMQ: clúster de 2 nodos |
+| `frontend/nginx.conf.template` | nginx del frontend, con el BFF configurable |
 | `rabbitmq/cluster.conf` | Configuración del clúster de RabbitMQ (descubrimiento de pares) |
 | `NOTAS-DESPLIEGUE.md` | Instalación, actualización y diagnóstico en la EC2 |
 | `GUIA-AZURE-TENANT.md` | Configuración de Microsoft Entra ID |
@@ -197,54 +201,60 @@ Los logs de Kafka aparecen con estas marcas: `Evento publicado…` (bookings), `
 
 Más detalle de despliegue y diagnóstico en [NOTAS-DESPLIEGUE.md](NOTAS-DESPLIEGUE.md).
 
-## Despliegue en 3 instancias EC2 (opcional)
+## Despliegue en 3 instancias EC2
 
-Además del `compose.yaml` (todo en una máquina), el repositorio incluye un compose por instancia para repartir el sistema:
+Además del `compose.yaml` (todo en una máquina), el repositorio incluye un compose por instancia. El reparto separa la aplicación de cada sistema de mensajería:
 
 | Instancia | Qué corre | Archivo | `.env` de ejemplo |
 |---|---|---|---|
-| **Mensajería** (`t3.large`, 20 GB) | ZooKeeper x3, Kafka x3, Kafka UI, RabbitMQ x2 | `compose.mensajeria.yaml` | `.env.mensajeria.example` |
-| **Backend + BD** (`t3.large`, 20 GB) | MySQL, bookings, catalog, notify, report, audit, admin, BFF | `compose.backend.yaml` | `.env.backend.example` |
-| **Frontend** (`t3.small`, 15 GB) | nginx + Angular | `compose.frontend.yaml` | `.env.frontend.example` |
+| **App** (`t3.large`, 20 GB) | nginx + Angular, BFF, los 7 microservicios y MySQL | `compose.app.yaml` | `.env.app.example` |
+| **Kafka** (`t3.large`, 20 GB) | ZooKeeper x3, Kafka x3, Kafka UI | `compose.kafka.yaml` | `.env.kafka.example` |
+| **RabbitMQ** (`t3.small`, 15 GB) | Clúster de 2 nodos con consola de administración | `compose.rabbit.yaml` | no necesita |
 
-Cada instancia usa **IPs privadas** de la misma VPC:
+Las instancias se hablan por **IP privada** dentro de la misma VPC:
 
-- `HOST_PRIVATE_IP` (mensajería): IP privada de esa misma instancia. Los brokers la anuncian como `EXTERNAL`.
-- `MENSAJERIA_IP` (backend): IP privada de la instancia de mensajería. Los servicios usan `IP:9092,IP:9093,IP:9094` (Kafka) e `IP:5672,IP:5673` (RabbitMQ).
-- `BACKEND_IP` (frontend): IP privada del backend. El nginx reenvía `/api/` al BFF en `BACKEND_IP:8080` (plantilla `frontend/nginx.conf.template`).
+- `HOST_PRIVATE_IP` (Kafka): IP privada de esa misma instancia. Los brokers la anuncian como `EXTERNAL`, así que si está mal, ningún microservicio logra conectarse.
+- `KAFKA_IP` (app): IP privada de la instancia de Kafka. Los servicios usan `IP:9092,IP:9093,IP:9094`.
+- `RABBIT_IP` (app): IP privada de la instancia de RabbitMQ. Los servicios usan `IP:5672,IP:5673` y la consola en `IP:15672`.
 
-Orden de arranque: mensajería, backend y frontend.
+El frontend ya no necesita saber dónde está el BFF: al compartir instancia y red de Docker, nginx reenvía `/api/` a `ms-campuslab-bff:8080` por nombre.
+
+Orden de arranque: primero Kafka y RabbitMQ, al final la app.
 
 ```bash
-# En la instancia de mensajería (carpeta Infra, con .env creado desde el ejemplo)
-docker compose -f compose.mensajeria.yaml up -d
+# En la instancia de Kafka (carpeta Infra)
+cp .env.kafka.example .env     # editar HOST_PRIVATE_IP
+docker compose -f compose.kafka.yaml up -d
 
-# En la instancia de backend
-docker compose -f compose.backend.yaml up -d --build
+# En la instancia de RabbitMQ
+docker compose -f compose.rabbit.yaml up -d
 
-# En la instancia del frontend
-docker compose -f compose.frontend.yaml up -d --build
+# En la instancia de la app
+cp .env.app.example .env       # editar KAFKA_IP y RABBIT_IP
+docker compose -f compose.app.yaml up -d --build
 ```
+
+La instancia de la app necesita los ocho repositorios clonados como carpetas hermanas (`Infra`, `frontend-campuslab` y los siete `ms-campuslab-*`), porque el compose construye cada imagen desde `../`.
 
 Reglas de red (Security Groups):
 
 | Instancia | Entrada |
 |---|---|
-| Mensajería | 22 desde el administrador; 9092-9094, 5672-5673 y 15672-15673 solo desde el grupo de seguridad del backend |
-| Backend | 22 desde el administrador; 8080 solo desde el grupo de seguridad del frontend |
-| Frontend | 22 desde el administrador; 80 desde donde se use la aplicación |
+| Kafka | 22 desde el administrador; 9092-9094 solo desde la IP privada de la app |
+| RabbitMQ | 22 desde el administrador; 5672, 5673 y 15672 solo desde la IP privada de la app |
+| App | 22 desde el administrador; 80 desde donde se use la aplicación; 8080 si el API Gateway consume el BFF |
 
-Kafka UI sigue publicada solo en `127.0.0.1:8090` de la instancia de mensajería (túnel SSH).
+Kafka UI sigue publicada solo en `127.0.0.1:8090` de la instancia de Kafka, así que se ve por túnel SSH.
 
 ### Valores del despliegue actual (Learner Lab, `us-east-1`)
 
 | Instancia | IP privada | IP pública (Elastic IP) |
 |---|---|---|
-| Mensajería | `172.31.37.138` | `34.204.21.20` |
-| Backend + BD (`campuslab`) | `172.31.41.38` | `34.228.110.235` |
-| Frontend | `172.31.21.125` | `100.28.160.17` |
+| App (frontend + backend + BD) | `172.31.41.38` | `34.228.110.235` |
+| Kafka | `172.31.37.138` | `34.204.21.20` |
+| RabbitMQ | `172.31.21.125` | `100.28.160.17` |
 
-Las IPs privadas ya figuran en los `.env.*.example`. Las IPs públicas son fijas (Elastic IP) y se usan para SSH y para abrir la aplicación en `http://100.28.160.17`.
+Esas IPs privadas ya vienen escritas en los `.env.*.example`. Las públicas son fijas y se usan para conectarse por SSH.
 
 Acceso a Kafka UI desde un equipo local (túnel SSH, en cmd de Windows):
 
@@ -254,4 +264,16 @@ ssh -i "D:\ruta\campuslab.pem" -L 8090:localhost:8090 ec2-user@34.204.21.20
 
 Luego abrir `http://localhost:8090`.
 
-> Estos archivos están validados con `docker compose config`. Antes de usarlos en la defensa, comprobar el arranque en las tres instancias.
+Consola de RabbitMQ, por túnel también:
+
+```bat
+ssh -i "D:\ruta\campuslab.pem" -L 15672:localhost:15672 ec2-user@100.28.160.17
+```
+
+### Acceso a la aplicación (ngrok)
+
+El inicio de sesión con Microsoft Entra (MSAL) exige HTTPS, así que la aplicación **no** funciona entrando por `http://<IP>`. Se publica con ngrok en `https://handoff-sprint-protrude.ngrok-free.dev`, y ese túnel corre **en la instancia de la app**, apuntando a su puerto 80. El mismo dominio no puede estar activo en dos máquinas a la vez.
+
+No hay que cambiar nada en Azure (Entra), en API Gateway ni en CORS: el frontend usa `window.location.origin` y todo apunta al dominio de ngrok.
+
+> Estos archivos están validados con `docker compose config`, pero el reparto en tres instancias se probó en AWS solo en su versión anterior.

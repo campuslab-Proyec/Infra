@@ -1,0 +1,60 @@
+# EC2 3 - RABBITMQ: clúster de 2 nodos con la consola de administración.
+# Uso: docker compose -f compose.rabbit.yaml up -d   (no necesita .env)
+# Puertos: 5672 y 5673 para los microservicios, 15672 y 15673 para la consola web.
+services:
+  rabbitmq-1:
+    image: rabbitmq:3-management
+    container_name: rabbitmq-1
+    hostname: rabbitmq-1
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_ERLANG_COOKIE: campuslab-rabbitmq-cluster-cookie
+    volumes:
+    - ./rabbitmq/cluster.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+    ports:
+    - 5672:5672
+    - 15672:15672
+    healthcheck:
+      test:
+      - CMD
+      - rabbitmq-diagnostics
+      - -q
+      - ping
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+    - campuslab-net
+  rabbitmq-2:
+    image: rabbitmq:3-management
+    container_name: rabbitmq-2
+    hostname: rabbitmq-2
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_ERLANG_COOKIE: campuslab-rabbitmq-cluster-cookie
+    volumes:
+    - ./rabbitmq/cluster.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+    ports:
+    - 5673:5672
+    - 15673:15672
+    depends_on:
+      rabbitmq-1:
+        condition: service_healthy
+    healthcheck:
+      test:
+      - CMD
+      - rabbitmq-diagnostics
+      - -q
+      - ping
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+    - campuslab-net
+networks:
+  campuslab-net:
+    driver: bridge

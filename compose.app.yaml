@@ -1,0 +1,157 @@
+# EC2 1 - APP: frontend (nginx + Angular), BFF, los 7 microservicios y MySQL.
+# Uso: cp .env.app.example .env  (editar)  &&  docker compose -f compose.app.yaml up -d --build
+# El frontend sale por el puerto 80. El BFF queda en el 8080 para el API Gateway.
+services:
+  mysql-db:
+    image: mysql:8.0
+    container_name: mysql-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: pass
+    volumes:
+    - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+      - CMD
+      - mysqladmin
+      - ping
+      - -h
+      - localhost
+      - -uroot
+      - -ppass
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    networks:
+    - campuslab-net
+  ms-campuslab-bookings:
+    build: ../ms-campuslab-bookings
+    container_name: ms-campuslab-bookings
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9092,${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9093,${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9094
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/bookings_db?createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: pass
+      SPRING_RABBITMQ_ADDRESSES: ${RABBIT_IP:?falta RABBIT_IP en .env (IP privada de la EC2 de RabbitMQ)}:5672,${RABBIT_IP:?falta RABBIT_IP en .env (IP privada de la EC2 de RabbitMQ)}:5673
+      AUDIT_SERVICE_URL: http://ms-campuslab-audit:8085
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+    networks:
+    - campuslab-net
+  ms-campuslab-catalog:
+    build: ../ms-campuslab-catalog
+    container_name: ms-campuslab-catalog
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9092,${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9093,${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9094
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/catalog_db?createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: pass
+      SPRING_RABBITMQ_ADDRESSES: ${RABBIT_IP:?falta RABBIT_IP en .env (IP privada de la EC2 de RabbitMQ)}:5672,${RABBIT_IP:?falta RABBIT_IP en .env (IP privada de la EC2 de RabbitMQ)}:5673
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+    networks:
+    - campuslab-net
+  ms-campuslab-notify:
+    build: ../ms-campuslab-notify
+    container_name: ms-campuslab-notify
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_RABBITMQ_ADDRESSES: ${RABBIT_IP:?falta RABBIT_IP en .env (IP privada de la EC2 de RabbitMQ)}:5672,${RABBIT_IP:?falta RABBIT_IP en .env (IP privada de la EC2 de RabbitMQ)}:5673
+      CAMPUSLAB_RABBITMQ_MANAGEMENT_URL: http://${RABBIT_IP:?falta RABBIT_IP en .env (IP privada de la EC2 de RabbitMQ)}:15672
+    networks:
+    - campuslab-net
+  ms-campuslab-report:
+    build: ../ms-campuslab-report
+    container_name: ms-campuslab-report
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9092,${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9093,${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9094
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/bookings_db
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: pass
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+      ms-campuslab-bookings:
+        condition: service_started
+    networks:
+    - campuslab-net
+  ms-campuslab-audit:
+    build: ../ms-campuslab-audit
+    container_name: ms-campuslab-audit
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9092,${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9093,${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9094
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/audit_db?createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: pass
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+    networks:
+    - campuslab-net
+  ms-campuslab-admin:
+    build: ../ms-campuslab-admin
+    container_name: ms-campuslab-admin
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9092,${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9093,${KAFKA_IP:?falta KAFKA_IP en .env (IP privada de la EC2 de Kafka)}:9094
+      SPRING_RABBITMQ_ADDRESSES: ${RABBIT_IP:?falta RABBIT_IP en .env (IP privada de la EC2 de RabbitMQ)}:5672,${RABBIT_IP:?falta RABBIT_IP en .env (IP privada de la EC2 de RabbitMQ)}:5673
+      RABBITMQ_MANAGEMENT_URL: http://${RABBIT_IP:?falta RABBIT_IP en .env (IP privada de la EC2 de RabbitMQ)}:15672
+    ports:
+    - 127.0.0.1:8086:8086
+    networks:
+    - campuslab-net
+  ms-campuslab-bff:
+    build: ../ms-campuslab-bff
+    container_name: ms-campuslab-bff
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Djava.net.preferIPv4Stack=true -Duser.timezone=America/Santiago
+      CAMPUSLAB_SECURITY_DOCENTE_DOMAINS: duocuc.cl
+    depends_on:
+      ms-campuslab-bookings:
+        condition: service_started
+      ms-campuslab-catalog:
+        condition: service_started
+      ms-campuslab-report:
+        condition: service_started
+      ms-campuslab-audit:
+        condition: service_started
+      ms-campuslab-notify:
+        condition: service_started
+    networks:
+    - campuslab-net
+    ports:
+    - 8080:8080
+  frontend-campuslab:
+    build: ${FRONTEND_DIR:-../frontend-campuslab}
+    container_name: frontend-campuslab
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: ${API_BASE_URL:-}
+      BFF_UPSTREAM: ms-campuslab-bff:8080
+    depends_on:
+      ms-campuslab-bff:
+        condition: service_started
+    ports:
+    - 80:80
+    volumes:
+    - ./frontend/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+    networks:
+    - campuslab-net
+volumes:
+  mysql-data: {}
+networks:
+  campuslab-net:
+    driver: bridge
